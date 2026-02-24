@@ -1,0 +1,20 @@
+# Nafolo Configuration
+# Copy to ~/.nafolo/config.yaml and fill in your values
+
+telegram:
+  # Get this from @BotFather on Telegram
+  bot_token: "YOUR_BOT_TOKEN_HERE"
+  # Your Telegram user ID (get it from @userinfobot)
+  allowed_users: [123456789]
+
+defaults:
+  model: opus              # opus | sonnet | haiku
+  project_dir: ~/projects  # default working directory
+
+memory:
+  backend: obsidian        # obsidian | notion | both
+  obsidian_vault: ~/ObsidianVault/claude-memory
+  # notion_database_id: "" # optional, for Notion sync
+
+intents:
+  dir: ~/ObsidianVault/claude-memory/intents
