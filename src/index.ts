@@ -4,6 +4,8 @@ import { loadConfigFromFile } from "./core/config.js";
 import { ClaudeCliWrapper } from "./core/cli-wrapper.js";
 import { TelegramAdapter } from "./adapters/telegram.js";
 import { Engine } from "./core/engine.js";
+import { ObsidianMemory } from "./memory/obsidian.js";
+import { IntentManager } from "./intents/intent-manager.js";
 
 async function main() {
   console.log("Nafolo - Telegram to Claude Code Bridge");
@@ -35,6 +37,15 @@ async function main() {
   }
   console.log("[nafolo] Claude Code connected.\n");
 
+  // Initialize memory provider
+  const memory = new ObsidianMemory(config.memory.obsidian_vault);
+  await memory.init();
+  console.log(`[nafolo] Memory initialized (${memory.name}).`);
+
+  // Initialize intent manager
+  const intents = new IntentManager(config.intents.dir);
+  console.log("[nafolo] Intent manager initialized.");
+
   // Initialize Telegram adapter
   const telegram = new TelegramAdapter(
     config.telegram.bot_token,
@@ -42,7 +53,7 @@ async function main() {
   );
 
   // Create and start engine
-  const engine = new Engine(telegram, cli, config);
+  const engine = new Engine(telegram, cli, config, { memory, intents });
 
   // Graceful shutdown
   const shutdown = async () => {

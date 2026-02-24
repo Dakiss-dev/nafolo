@@ -3,6 +3,8 @@ import type {
   IncomingMessage,
 } from "../adapters/adapter.interface.js";
 import type { NafoloConfig } from "./config.js";
+import type { MemoryProvider } from "../memory/memory.interface.js";
+import type { IntentManager } from "../intents/intent-manager.js";
 import { ClaudeCliWrapper, type ModelName } from "./cli-wrapper.js";
 
 // ── Command Types ──────────────────────────────────────────────────────────
@@ -99,6 +101,13 @@ Send any other text to chat with Claude.`;
 
 const VALID_MODELS = new Set(["opus", "sonnet", "haiku"]);
 
+// ── Optional dependencies for Engine ──────────────────────────────────────
+
+export interface EngineDeps {
+  memory?: MemoryProvider;
+  intents?: IntentManager;
+}
+
 // ── Engine ─────────────────────────────────────────────────────────────────
 
 /**
@@ -106,20 +115,28 @@ const VALID_MODELS = new Set(["opus", "sonnet", "haiku"]);
  *
  * Receives messages from a MessageAdapter, parses commands, and routes them
  * to the appropriate handler (CLI wrapper, status display, etc.).
+ *
+ * Optionally integrates with a MemoryProvider (for conversation persistence)
+ * and an IntentManager (for standing instructions, goals, and workflows).
  */
 export class Engine {
   private adapter: MessageAdapter;
   private cli: ClaudeCliWrapper;
   private config: NafoloConfig;
+  private memory?: MemoryProvider;
+  private intents?: IntentManager;
 
   constructor(
     adapter: MessageAdapter,
     cli: ClaudeCliWrapper,
     config: NafoloConfig,
+    deps?: EngineDeps,
   ) {
     this.adapter = adapter;
     this.cli = cli;
     this.config = config;
+    this.memory = deps?.memory;
+    this.intents = deps?.intents;
 
     this.adapter.onMessage((msg) => this.handleMessage(msg));
   }
@@ -153,7 +170,7 @@ export class Engine {
         break;
 
       case CommandType.Clear:
-        await this.adapter.sendText(msg.chatId, "Session cleared.");
+        await this.handleClear(msg.chatId);
         break;
 
       case CommandType.Help:
@@ -161,15 +178,27 @@ export class Engine {
         break;
 
       case CommandType.Instruct:
+        await this.handleInstruct(msg.chatId, args);
+        break;
+
       case CommandType.Goal:
+        await this.handleGoal(msg.chatId, args);
+        break;
+
       case CommandType.Goals:
+        await this.handleGoals(msg.chatId);
+        break;
+
       case CommandType.Intents:
+        await this.handleIntents(msg.chatId);
+        break;
+
       case CommandType.Workflow:
+        await this.handleWorkflow(msg.chatId, args);
+        break;
+
       case CommandType.Memory:
-        await this.adapter.sendText(
-          msg.chatId,
-          "Intent management coming soon.",
-        );
+        await this.handleMemoryCommand(msg.chatId);
         break;
 
       case CommandType.Message:
@@ -221,14 +250,161 @@ export class Engine {
   }
 
   private async handleStatus(chatId: number): Promise<void> {
-    const status = [
+    const lines = [
       `Model: ${this.cli.model}`,
       `Project: ${this.cli.projectDir}`,
       `Memory: ${this.config.memory.backend}`,
       `Adapter: ${this.adapter.name}`,
-    ].join("\n");
+    ];
 
-    await this.adapter.sendText(chatId, status);
+    if (this.intents) {
+      const instructions = await this.intents.getInstructions();
+      const goals = await this.intents.getGoals();
+      const instructionCount = instructions
+        .split("\n")
+        .filter((l) => l.startsWith("- ")).length;
+      const goalCount = goals
+        .split("\n")
+        .filter((l) => l.startsWith("- ")).length;
+      lines.push(`Instructions: ${instructionCount}`);
+      lines.push(`Goals: ${goalCount}`);
+    }
+
+    await this.adapter.sendText(chatId, lines.join("\n"));
+  }
+
+  private async handleClear(chatId: number): Promise<void> {
+    if (this.memory) {
+      this.memory.newConversation();
+    }
+    await this.adapter.sendText(chatId, "Session cleared.");
+  }
+
+  private async handleInstruct(
+    chatId: number,
+    args?: string,
+  ): Promise<void> {
+    if (!this.intents) {
+      await this.adapter.sendText(chatId, "Intent management not configured.");
+      return;
+    }
+
+    if (!args) {
+      await this.adapter.sendText(chatId, "Usage: /instruct <instruction text>");
+      return;
+    }
+
+    await this.intents.addInstruction(args);
+    await this.adapter.sendText(chatId, `Instruction added: ${args}`);
+  }
+
+  private async handleGoal(
+    chatId: number,
+    args?: string,
+  ): Promise<void> {
+    if (!this.intents) {
+      await this.adapter.sendText(chatId, "Intent management not configured.");
+      return;
+    }
+
+    if (!args) {
+      await this.adapter.sendText(chatId, "Usage: /goal add <goal text>");
+      return;
+    }
+
+    // Parse subcommand: /goal add <text>
+    const spaceIdx = args.indexOf(" ");
+    if (spaceIdx === -1) {
+      await this.adapter.sendText(chatId, "Usage: /goal add <goal text>");
+      return;
+    }
+
+    const subcommand = args.slice(0, spaceIdx).toLowerCase();
+    const goalText = args.slice(spaceIdx + 1).trim();
+
+    if (subcommand !== "add" || !goalText) {
+      await this.adapter.sendText(chatId, "Usage: /goal add <goal text>");
+      return;
+    }
+
+    await this.intents.addGoal(goalText);
+    await this.adapter.sendText(chatId, `Goal added: ${goalText}`);
+  }
+
+  private async handleGoals(chatId: number): Promise<void> {
+    if (!this.intents) {
+      await this.adapter.sendText(chatId, "Intent management not configured.");
+      return;
+    }
+
+    const goals = await this.intents.getGoals();
+    if (!goals.trim()) {
+      await this.adapter.sendText(chatId, "No goals set.");
+      return;
+    }
+
+    await this.adapter.sendText(chatId, goals);
+  }
+
+  private async handleIntents(chatId: number): Promise<void> {
+    if (!this.intents) {
+      await this.adapter.sendText(chatId, "Intent management not configured.");
+      return;
+    }
+
+    const allIntents = await this.intents.getAllIntents();
+    if (!allIntents.trim()) {
+      await this.adapter.sendText(chatId, "No active intents.");
+      return;
+    }
+
+    await this.adapter.sendText(chatId, allIntents);
+  }
+
+  private async handleWorkflow(
+    chatId: number,
+    args?: string,
+  ): Promise<void> {
+    if (!this.intents) {
+      await this.adapter.sendText(chatId, "Intent management not configured.");
+      return;
+    }
+
+    if (!args) {
+      const workflows = await this.intents.listWorkflows();
+      if (workflows.length === 0) {
+        await this.adapter.sendText(chatId, "No workflows available.");
+        return;
+      }
+      await this.adapter.sendText(
+        chatId,
+        `Available workflows:\n${workflows.map((w) => `- ${w}`).join("\n")}`,
+      );
+      return;
+    }
+
+    const workflow = await this.intents.getWorkflow(args.trim());
+    if (!workflow) {
+      await this.adapter.sendText(chatId, `Workflow "${args}" not found.`);
+      return;
+    }
+
+    await this.adapter.sendText(chatId, workflow);
+  }
+
+  private async handleMemoryCommand(chatId: number): Promise<void> {
+    if (!this.memory) {
+      await this.adapter.sendText(chatId, "Memory not configured.");
+      return;
+    }
+
+    const context = await this.memory.getContext();
+    if (!context.trim()) {
+      await this.adapter.sendText(chatId, "No memory context stored.");
+      return;
+    }
+
+    await this.adapter.sendText(chatId, context);
   }
 
   private async handleChatMessage(
@@ -238,8 +414,16 @@ export class Engine {
     await this.adapter.sendTyping(chatId);
 
     try {
-      const response = await this.cli.send(text);
+      // Build system context from intents + memory
+      const systemContext = await this.buildSystemContext();
+
+      const response = await this.cli.send(text, systemContext || undefined);
+
+      // Send response to the user before persisting to memory
       await this.adapter.sendText(chatId, response);
+
+      // Save conversation to memory (fire-and-forget; errors are logged, not propagated)
+      await this.saveToMemory(text, response);
     } catch (err) {
       const errorMsg =
         err instanceof Error ? err.message : "Unknown error";
@@ -247,6 +431,68 @@ export class Engine {
         chatId,
         `Error from Claude: ${errorMsg}`,
       );
+    }
+  }
+
+  // ── Private helpers ──────────────────────────────────────────────────────
+
+  /**
+   * Build a combined system context string from intent injection and memory context.
+   * Returns empty string if neither is available.
+   */
+  private async buildSystemContext(): Promise<string> {
+    const sections: string[] = [];
+
+    if (this.intents) {
+      const intentContext = await this.intents.buildContextInjection();
+      if (intentContext.trim()) {
+        sections.push(intentContext);
+      }
+    }
+
+    if (this.memory) {
+      const memoryContext = await this.memory.getContext();
+      if (memoryContext.trim()) {
+        sections.push(`## Memory Context\n\n${memoryContext}`);
+      }
+
+      // Inject last 3 conversation summaries for recent context
+      const summaries = await this.memory.getRecentSummaries(3);
+      if (summaries.length > 0) {
+        sections.push(
+          `## Recent Conversations\n\n${summaries.map((s) => `- ${s}`).join("\n")}`,
+        );
+      }
+    }
+
+    return sections.join("\n\n---\n\n");
+  }
+
+  /**
+   * Save user message and assistant response to memory, if configured.
+   */
+  private async saveToMemory(
+    userMessage: string,
+    assistantResponse: string,
+  ): Promise<void> {
+    if (!this.memory) return;
+
+    try {
+      const timestamp = new Date().toISOString();
+
+      await this.memory.saveEntry({
+        timestamp,
+        role: "user",
+        content: userMessage,
+      });
+
+      await this.memory.saveEntry({
+        timestamp,
+        role: "assistant",
+        content: assistantResponse,
+      });
+    } catch (err) {
+      console.error("Failed to save to memory:", err);
     }
   }
 }

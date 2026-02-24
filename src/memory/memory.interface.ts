@@ -18,5 +18,6 @@ export interface MemoryProvider {
   getContext(): Promise<string>;
   updateContext(context: string): Promise<void>;
   saveDailySummary(summary: string): Promise<void>;
+  newConversation(): void;
   init(): Promise<void>;
 }
