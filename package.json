@@ -1,7 +1,7 @@
 {
   "name": "nafolo",
-  "version": "1.0.0",
-  "description": "Nafolo - Telegram-to-Claude-Code bridge",
+  "version": "0.1.0",
+  "description": "Telegram-to-Claude-Code bridge using your Max subscription",
   "main": "dist/index.js",
   "type": "module",
   "bin": {
@@ -14,9 +14,32 @@
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "telegram",
+    "claude",
+    "claude-code",
+    "cli",
+    "ai",
+    "bot"
+  ],
+  "author": "Ali Dakissaga",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/alidakissaga/nafolo.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alidakissaga/nafolo/issues"
+  },
+  "homepage": "https://github.com/alidakissaga/nafolo#readme",
+  "engines": {
+    "node": ">=18"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "dependencies": {
     "chalk": "^4.1.2",
     "claude-code-js": "^0.4.0",
