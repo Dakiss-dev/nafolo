@@ -7,7 +7,31 @@ import { Engine } from "./core/engine.js";
 import { ObsidianMemory } from "./memory/obsidian.js";
 import { IntentManager } from "./intents/intent-manager.js";
 
-async function main() {
+const VERSION = "1.0.0";
+
+function printHelp(): void {
+  console.log(`
+  Nafolo v${VERSION} - Telegram to Claude Code Bridge
+
+  Usage:
+    nafolo              Start the Nafolo bot
+    nafolo init         Run first-time setup wizard
+    nafolo help         Show this help message
+    nafolo --help       Show this help message
+    nafolo --version    Show version number
+
+  Getting started:
+    1. Run 'nafolo init' to create your config file
+    2. Make sure Claude Code is installed and authenticated
+    3. Run 'nafolo' to start the bot
+`);
+}
+
+function printVersion(): void {
+  console.log(`nafolo v${VERSION}`);
+}
+
+async function startBot(): Promise<void> {
   console.log("Nafolo - Telegram to Claude Code Bridge");
   console.log("========================================\n");
 
@@ -65,6 +89,30 @@ async function main() {
   process.on("SIGTERM", shutdown);
 
   await engine.start();
+}
+
+async function main(): Promise<void> {
+  const command = process.argv[2];
+
+  switch (command) {
+    case "init": {
+      const { runInit } = await import("./cli/init.js");
+      await runInit();
+      break;
+    }
+    case "help":
+    case "--help":
+    case "-h":
+      printHelp();
+      break;
+    case "--version":
+    case "-v":
+      printVersion();
+      break;
+    default:
+      await startBot();
+      break;
+  }
 }
 
 main().catch((error) => {
