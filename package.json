@@ -8,7 +8,7 @@
     "nafolo": "./dist/index.js"
   },
   "scripts": {
-    "dev": "tsx src/index.ts",
+    "dev": "tsc && node dist/index.js",
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "vitest run",
@@ -26,12 +26,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/alidakissaga/nafolo.git"
+    "url": "git+https://github.com/Dakiss-dev/nafolo.git"
   },
   "bugs": {
-    "url": "https://github.com/alidakissaga/nafolo/issues"
+    "url": "https://github.com/Dakiss-dev/nafolo/issues"
   },
-  "homepage": "https://github.com/alidakissaga/nafolo#readme",
+  "homepage": "https://github.com/Dakiss-dev/nafolo#readme",
   "engines": {
     "node": ">=18"
   },
